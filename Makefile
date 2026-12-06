@@ -1,0 +1,130 @@
+# Commands:
+#   make              - release build (-O2)
+#   make BUILD=debug  - debug build (-g3 -O0 + Sanitizers)
+#   make run          - build and run
+#   make clean        - remove build directory
+#   make info         - print build variables
+#   make -j$(nproc)   - parallel build
+
+.NOTPARALLEL: clean
+.PHONY: all clean run info check_sources sync_assets
+
+TARGET := app
+
+# External libraries from deps/ (supports .a, .so and header-only)
+# Folder name must match the library name (e.g. deps/raylib -> libraylib.a)
+# Example: LIBS_LIST := raylib box2d stb cglm
+LIBS_LIST := 
+
+# System libraries or extra library flags (e.g. -lpthread -lGL)
+SYS_LIBS  := -lm 
+
+# Project directories
+SRC_DIR    := src
+INC_DIR    := include
+DEPS_DIR   := deps
+ASSETS_DIR := assets
+BUILD_DIR  := build
+
+# Build mode (release | debug)
+BUILD ?= release
+
+ifeq ($(BUILD),debug)
+  OUT_DIR  := $(BUILD_DIR)/debug
+  OPT_FLAG := -g3 -O0 -DDEBUG -fsanitize=address,undefined
+  LD_SANIT := -fsanitize=address,undefined
+else ifeq ($(BUILD),release)
+  OUT_DIR  := $(BUILD_DIR)/release
+  OPT_FLAG := -O2 -DNDEBUG
+  LD_SANIT :=
+else
+  $(error Unknown BUILD mode '$(BUILD)'. Use 'release' or 'debug')
+endif
+
+OBJ_DIR := $(OUT_DIR)/obj
+BIN     := $(OUT_DIR)/$(TARGET)
+
+# Auto-configure libraries (compiled vs header-only)
+COMPILED_LIBS := $(foreach lib,$(LIBS_LIST),$(if $(wildcard $(DEPS_DIR)/$(lib)/lib/.),$(lib)))
+HEADER_LIBS   := $(filter-out $(COMPILED_LIBS),$(LIBS_LIST))
+
+EXT_INCS := $(foreach lib,$(LIBS_LIST), \
+              $(if $(wildcard $(DEPS_DIR)/$(lib)/include/.),-I$(DEPS_DIR)/$(lib)/include) \
+              -I$(DEPS_DIR)/$(lib))
+
+EXT_LDFLAGS   := $(foreach lib,$(COMPILED_LIBS),-L$(DEPS_DIR)/$(lib)/lib -Wl,-rpath,'$$ORIGIN/../../$(DEPS_DIR)/$(lib)/lib')
+EXT_LDLIBS    := $(foreach lib,$(COMPILED_LIBS),-l$(lib))
+EXT_LIB_FILES := $(foreach lib,$(COMPILED_LIBS),$(wildcard $(DEPS_DIR)/$(lib)/lib/*.a $(DEPS_DIR)/$(lib)/lib/*.so))
+
+# Compiler and flags
+ifeq ($(origin CC),default)
+  CC := gcc
+endif
+
+STD_FLAG  := -std=c23
+WARN_FLAG := -Wall -Wextra -Wpedantic -Wshadow -Wformat=2 -Wconversion -Wsign-conversion
+
+INCS    := -I$(INC_DIR) $(EXT_INCS)
+LDFLAGS := $(EXT_LDFLAGS) $(LD_SANIT)
+LDLIBS  := $(EXT_LDLIBS) $(SYS_LIBS)
+
+override CFLAGS += $(STD_FLAG) $(WARN_FLAG) $(OPT_FLAG) $(INCS) -MMD -MP
+
+# Recursive file search
+rwildcard = $(foreach d,$(wildcard $(1:=/*)),$(call rwildcard,$d,$2) $(filter $(subst *,%,$2),$d))
+
+SRCS   := $(call rwildcard,$(SRC_DIR),*.c)
+OBJS   := $(patsubst $(SRC_DIR)/%.c,$(OBJ_DIR)/%.o,$(SRCS))
+DEPS   := $(OBJS:.o=.d)
+ASSETS := $(call rwildcard,$(ASSETS_DIR),*)
+
+# Build rules
+all: check_sources $(BIN) sync_assets
+
+check_sources:
+ifeq ($(strip $(SRCS)),)
+	$(error No .c files found in '$(SRC_DIR)/')
+endif
+
+$(BIN): $(OBJS) $(EXT_LIB_FILES)
+	@mkdir -p $(@D)
+	$(CC) $(LDFLAGS) -o $@ $(OBJS) $(LDLIBS)
+	@echo "[OK] Built: $@"
+
+$(OBJ_DIR)/%.o: $(SRC_DIR)/%.c Makefile
+	@mkdir -p $(@D)
+	$(CC) $(CFLAGS) -c -o $@ $<
+
+# Sync assets directory cleanly (handles additions, edits, and deletions)
+sync_assets: $(BIN)
+	@rm -rf $(OUT_DIR)/$(ASSETS_DIR)
+	@if [ -d "$(ASSETS_DIR)" ]; then \
+		cp -r $(ASSETS_DIR) $(OUT_DIR)/; \
+		echo "[ASSETS] Synced $(ASSETS_DIR)/ -> $(OUT_DIR)/$(ASSETS_DIR)/"; \
+	fi
+
+run: all
+	@cd $(OUT_DIR) && ./$(TARGET)
+
+clean:
+	rm -rf $(BUILD_DIR)
+	@echo "[CLEAN] Removed $(BUILD_DIR)/"
+
+info:
+	@echo "BUILD         : $(BUILD)"
+	@echo "CC            : $(CC)"
+	@echo "COMPILED_LIBS : $(COMPILED_LIBS)"
+	@echo "HEADER_LIBS   : $(HEADER_LIBS)"
+	@echo "INCS          : $(INCS)"
+	@echo "LDFLAGS       : $(LDFLAGS)"
+	@echo "LDLIBS        : $(LDLIBS)"
+	@echo "SRCS          : $(SRCS)"
+	@echo "ASSETS        : $(ASSETS)"
+	@echo "BIN           : $(BIN)"
+
+# Header dependencies
+NODEPS := clean info
+ifeq (,$(filter $(NODEPS),$(MAKECMDGOALS)))
+  -include $(DEPS)
+endif
+

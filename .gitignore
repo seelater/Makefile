@@ -1,0 +1,21 @@
+# Build artifacts
+build/
+
+# Compiled files
+*.o
+*.d
+*.a
+*.so
+*.out
+*.exe
+
+# IDE & editors
+.vscode/
+.idea/
+*.swp
+*~
+.DS_Store
+
+# clangd / LSP
+compile_commands.json
+.cache/
