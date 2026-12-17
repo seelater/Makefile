@@ -67,6 +67,9 @@ make BUILD=debug -j$(nproc)
 # memory leak check
 make valgrind
 
+# compile debug and start gdb
+make gdb
+
 # Собрать и запустить из папки сборки
 make run
 
