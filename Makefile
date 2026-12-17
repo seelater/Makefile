@@ -5,11 +5,11 @@
 #   make clean        - remove build directory
 #   make info         - print build variables
 #   make -j$(nproc)   - parallel build
-#	make valgrind - memory leak check
+#	make valgrind	  - memory leak check
+#	make gdb  
 
-.NOTPARALLEL: clean valgrind
-.PHONY: all clean run valgrind info check_sources sync_assets
-
+.NOTPARALLEL: clean valgrind gdb
+.PHONY: all clean run valgrind gdb info check_sources sync_assets
 
 TARGET := app
 
@@ -20,7 +20,7 @@ LIBS_LIST :=
 
 # System libraries or extra library flags (e.g. -lpthread -lGL)
 # added -fopenmp
-SYS_LIBS  := -lm #-fopenmp
+SYS_LIBS  := -lm -fopenmp
 
 # Project directories
 SRC_DIR    := src
@@ -119,6 +119,10 @@ valgrind:
 	@$(MAKE) BUILD=valgrind all
 	@cd $(BUILD_DIR)/valgrind && valgrind --leak-check=full --show-leak-kinds=all --track-origins=yes ./$(TARGET)
 
+gdb:
+	@$(MAKE) BUILD=debug all
+	@cd $(BUILD_DIR)/debug && OMP_NUM_THREADS=1 ASAN_OPTIONS=detect_leaks=0 gdb -q ./$(TARGET)
+
 clean:
 	rm -rf $(BUILD_DIR)
 	@echo "[CLEAN] Removed $(BUILD_DIR)/"
@@ -136,7 +140,7 @@ info:
 	@echo "BIN           : $(BIN)"
 
 # Header dependencies
-NODEPS := clean info valgrind
+NODEPS := clean info valgrind gdb
 ifeq (,$(filter $(NODEPS),$(MAKECMDGOALS)))
   -include $(DEPS)
 endif
