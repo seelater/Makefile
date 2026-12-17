@@ -1,13 +1,15 @@
 # Commands:
-#   make              - release build (-O2)
+#   make              - release build (-O3)
 #   make BUILD=debug  - debug build (-g3 -O0 + Sanitizers)
 #   make run          - build and run
 #   make clean        - remove build directory
 #   make info         - print build variables
 #   make -j$(nproc)   - parallel build
+#	make valgrind - memory leak check
 
-.NOTPARALLEL: clean
-.PHONY: all clean run info check_sources sync_assets
+.NOTPARALLEL: clean valgrind
+.PHONY: all clean run valgrind info check_sources sync_assets
+
 
 TARGET := app
 
@@ -17,7 +19,8 @@ TARGET := app
 LIBS_LIST := 
 
 # System libraries or extra library flags (e.g. -lpthread -lGL)
-SYS_LIBS  := -lm 
+# added -fopenmp
+SYS_LIBS  := -lm #-fopenmp
 
 # Project directories
 SRC_DIR    := src
@@ -29,16 +32,21 @@ BUILD_DIR  := build
 # Build mode (release | debug)
 BUILD ?= release
 
+# o2->o3
 ifeq ($(BUILD),debug)
   OUT_DIR  := $(BUILD_DIR)/debug
   OPT_FLAG := -g3 -O0 -DDEBUG -fsanitize=address,undefined
   LD_SANIT := -fsanitize=address,undefined
+else ifeq ($(BUILD),valgrind)
+  OUT_DIR  := $(BUILD_DIR)/valgrind
+  OPT_FLAG := -g3 -O0 -DDEBUG
+  LD_SANIT :=
 else ifeq ($(BUILD),release)
   OUT_DIR  := $(BUILD_DIR)/release
-  OPT_FLAG := -O2 -DNDEBUG
+  OPT_FLAG := -O3 -DNDEBUG
   LD_SANIT :=
 else
-  $(error Unknown BUILD mode '$(BUILD)'. Use 'release' or 'debug')
+  $(error Unknown BUILD mode '$(BUILD)'. Use 'release', 'debug', or 'valgrind')
 endif
 
 OBJ_DIR := $(OUT_DIR)/obj
@@ -63,12 +71,13 @@ endif
 
 STD_FLAG  := -std=c23
 WARN_FLAG := -Wall -Wextra -Wpedantic -Wshadow -Wformat=2 -Wconversion -Wsign-conversion
+OMP_FLAG  := -fopenmp
 
 INCS    := -I$(INC_DIR) $(EXT_INCS)
 LDFLAGS := $(EXT_LDFLAGS) $(LD_SANIT)
 LDLIBS  := $(EXT_LDLIBS) $(SYS_LIBS)
 
-override CFLAGS += $(STD_FLAG) $(WARN_FLAG) $(OPT_FLAG) $(INCS) -MMD -MP
+override CFLAGS += $(STD_FLAG) $(WARN_FLAG) $(OPT_FLAG) $(OMP_FLAG) $(INCS) -MMD -MP
 
 # Recursive file search
 rwildcard = $(foreach d,$(wildcard $(1:=/*)),$(call rwildcard,$d,$2) $(filter $(subst *,%,$2),$d))
@@ -106,6 +115,10 @@ sync_assets: $(BIN)
 run: all
 	@cd $(OUT_DIR) && ./$(TARGET)
 
+valgrind:
+	@$(MAKE) BUILD=valgrind all
+	@cd $(BUILD_DIR)/valgrind && valgrind --leak-check=full --show-leak-kinds=all --track-origins=yes ./$(TARGET)
+
 clean:
 	rm -rf $(BUILD_DIR)
 	@echo "[CLEAN] Removed $(BUILD_DIR)/"
@@ -123,7 +136,7 @@ info:
 	@echo "BIN           : $(BIN)"
 
 # Header dependencies
-NODEPS := clean info
+NODEPS := clean info valgrind
 ifeq (,$(filter $(NODEPS),$(MAKECMDGOALS)))
   -include $(DEPS)
 endif
