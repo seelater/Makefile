@@ -58,11 +58,14 @@ project/
 ## Использование
 
 ```bash
-# Релизная сборка (-O2)
+# Релизная сборка (-O3)
 make -j$(nproc)
 
 # Отладочная сборка (-g3 -O0 + Sanitizers)
 make BUILD=debug -j$(nproc)
+
+# memory leak check
+make valgrind
 
 # Собрать и запустить из папки сборки
 make run
@@ -72,6 +75,7 @@ make clean
 
 # Показать текущие пути и флаги
 make info
+
 ```
 
 ## Подключение библиотек
