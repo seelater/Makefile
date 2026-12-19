@@ -7,9 +7,10 @@
 #   make -j$(nproc)   - parallel build
 #	make valgrind	  - memory leak check
 #	make gdb  
+#   make docs         - generate documentation (Doxygen + Graphviz)
 
-.NOTPARALLEL: clean valgrind gdb
-.PHONY: all clean run valgrind gdb info check_sources sync_assets
+.NOTPARALLEL: clean valgrind gdb docs
+.PHONY: all clean run valgrind gdb info check_sources sync_assets docs
 
 TARGET := app
 
@@ -28,6 +29,12 @@ INC_DIR    := include
 DEPS_DIR   := deps
 ASSETS_DIR := assets
 BUILD_DIR  := build
+DOCS_DIR   := $(BUILD_DIR)/docs
+
+# Documentation
+DOXYGEN    := doxygen
+DOT        := dot
+DOXYFILE   := Doxyfile
 
 # Build mode (release | debug)
 BUILD ?= release
@@ -123,6 +130,18 @@ gdb:
 	@$(MAKE) BUILD=debug all
 	@cd $(BUILD_DIR)/debug && OMP_NUM_THREADS=1 ASAN_OPTIONS=detect_leaks=0 gdb -q ./$(TARGET)
 
+docs:
+	@command -v $(DOXYGEN) >/dev/null 2>&1 || { echo "[ERR] '$(DOXYGEN)' not found"; exit 1; }
+	@command -v $(DOT) >/dev/null 2>&1 || { echo "[ERR] '$(DOT)' not found (install graphviz)"; exit 1; }
+	@if [ ! -f "$(DOXYFILE)" ]; then \
+		$(DOXYGEN) -g $(DOXYFILE) >/dev/null; \
+		printf '\nPROJECT_NAME = "$(TARGET)"\nOUTPUT_DIRECTORY = $(DOCS_DIR)\nINPUT = $(SRC_DIR) $(INC_DIR)\nRECURSIVE = YES\nOPTIMIZE_OUTPUT_FOR_C = YES\nEXTRACT_ALL = YES\nHAVE_DOT = YES\nCALL_GRAPH = YES\nCALLER_GRAPH = YES\nGENERATE_LATEX = NO\n' >> $(DOXYFILE); \
+		echo "[DOCS] Created default $(DOXYFILE)"; \
+	fi
+	@mkdir -p $(DOCS_DIR)
+	@$(DOXYGEN) $(DOXYFILE)
+	@echo "[DOCS] Generated: $(DOCS_DIR)/html/index.html"
+
 clean:
 	rm -rf $(BUILD_DIR)
 	@echo "[CLEAN] Removed $(BUILD_DIR)/"
@@ -138,9 +157,11 @@ info:
 	@echo "SRCS          : $(SRCS)"
 	@echo "ASSETS        : $(ASSETS)"
 	@echo "BIN           : $(BIN)"
+	@echo "DOCS_DIR      : $(DOCS_DIR)"
 
 # Header dependencies
-NODEPS := clean info valgrind gdb
+# Header dependencies
+NODEPS := clean info valgrind gdb docs
 ifeq (,$(filter $(NODEPS),$(MAKECMDGOALS)))
   -include $(DEPS)
 endif
