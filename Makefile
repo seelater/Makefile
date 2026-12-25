@@ -20,8 +20,7 @@ TARGET := app
 LIBS_LIST := 
 
 # System libraries or extra library flags (e.g. -lpthread -lGL)
-# added -fopenmp
-SYS_LIBS  := -lm -fopenmp
+SYS_LIBS  := -lm 
 
 # Project directories
 SRC_DIR    := src
@@ -76,15 +75,16 @@ ifeq ($(origin CC),default)
   CC := gcc
 endif
 
-STD_FLAG  := -std=c23
-WARN_FLAG := -Wall -Wextra -Wpedantic -Wshadow -Wformat=2 -Wconversion -Wsign-conversion
-OMP_FLAG  := -fopenmp
+STD_FLAG    := -std=c23
+WARN_FLAG   := -Wall -Wextra -Wpedantic -Wshadow -Wformat=2 -Wconversion -Wsign-conversion
+OMP_FLAG    := -fopenmp
+THREAD_FLAG := -pthread
 
 INCS    := -I$(INC_DIR) $(EXT_INCS)
-LDFLAGS := $(EXT_LDFLAGS) $(LD_SANIT)
+LDFLAGS := $(EXT_LDFLAGS) $(LD_SANIT) $(THREAD_FLAG)
 LDLIBS  := $(EXT_LDLIBS) $(SYS_LIBS)
 
-override CFLAGS += $(STD_FLAG) $(WARN_FLAG) $(OPT_FLAG) $(OMP_FLAG) $(INCS) -MMD -MP
+override CFLAGS += $(STD_FLAG) $(WARN_FLAG) $(OPT_FLAG) $(THREAD_FLAG) $(INCS) -MMD -MP
 
 # Recursive file search
 rwildcard = $(foreach d,$(wildcard $(1:=/*)),$(call rwildcard,$d,$2) $(filter $(subst *,%,$2),$d))
@@ -126,16 +126,18 @@ valgrind:
 	@$(MAKE) BUILD=valgrind all
 	@cd $(BUILD_DIR)/valgrind && valgrind --leak-check=full --show-leak-kinds=all --track-origins=yes ./$(TARGET)
 
+
+#@cd $(BUILD_DIR)/debug && OMP_NUM_THREADS=1 ASAN_OPTIONS=detect_leaks=0 gdb -q ./$(TARGET)
 gdb:
 	@$(MAKE) BUILD=debug all
-	@cd $(BUILD_DIR)/debug && OMP_NUM_THREADS=1 ASAN_OPTIONS=detect_leaks=0 gdb -q ./$(TARGET)
+	@cd $(BUILD_DIR)/debug && ASAN_OPTIONS=detect_leaks=0 gdb -q ./$(TARGET)
 
 docs:
 	@command -v $(DOXYGEN) >/dev/null 2>&1 || { echo "[ERR] '$(DOXYGEN)' not found"; exit 1; }
 	@command -v $(DOT) >/dev/null 2>&1 || { echo "[ERR] '$(DOT)' not found (install graphviz)"; exit 1; }
 	@if [ ! -f "$(DOXYFILE)" ]; then \
 		$(DOXYGEN) -g $(DOXYFILE) >/dev/null; \
-		printf '\nPROJECT_NAME = "$(TARGET)"\nOUTPUT_DIRECTORY = $(DOCS_DIR)\nINPUT = $(SRC_DIR) $(INC_DIR)\nRECURSIVE = YES\nOPTIMIZE_OUTPUT_FOR_C = YES\nEXTRACT_ALL = YES\nHAVE_DOT = YES\nCALL_GRAPH = YES\nCALLER_GRAPH = YES\nGENERATE_LATEX = NO\n' >> $(DOXYFILE); \
+		printf '\nPROJECT_NAME = "$(TARGET)"\nOUTPUT_DIRECTORY = $(DOCS_DIR)\nINPUT = $(SRC_DIR) $(INC_DIR)\nRECURSIVE = YES\nOPTIMIZE_OUTPUT_FOR_C = YES\nEXTRACT_ALL = YES\nEXTRACT_STATIC = YES\nHAVE_DOT = YES\nCALL_GRAPH = YES\nCALLER_GRAPH = YES\nGENERATE_LATEX = NO\n' >> $(DOXYFILE); \
 		echo "[DOCS] Created default $(DOXYFILE)"; \
 	fi
 	@mkdir -p $(DOCS_DIR)

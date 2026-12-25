@@ -70,6 +70,9 @@ make valgrind
 # compile debug and start gdb
 make gdb
 
+# docs 
+make docs
+
 # Собрать и запустить из папки сборки
 make run
 
